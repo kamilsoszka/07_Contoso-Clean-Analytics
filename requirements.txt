@@ -1,0 +1,12 @@
+# Core Data Engineering
+pyspark>=3.4.0,<4.0.0
+delta-spark>=2.4.0,<3.0.0
+pandas>=1.5.0
+pyarrow>=10.0.0
+
+# Testing (for local CI & unit tests)
+pytest>=7.4.0
+chispa>=0.9.0
+
+# Utilities
+requests>=2.31.0
