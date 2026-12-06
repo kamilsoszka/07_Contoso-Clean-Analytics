@@ -18,19 +18,14 @@
       "queryName": "Verify_Contoso_Source_Files",
       "loadEnabled": false
     },
+    "currencyexchange": {
+      "queryId": "15369f10-79e7-47d9-b538-028a575283c9",
+      "queryName": "currencyexchange",
+      "loadEnabled": false
+    },
     "customer": {
       "queryId": "93c5225b-32a7-42f2-820a-854f19882ece",
       "queryName": "customer",
-      "loadEnabled": false
-    },
-    "store": {
-      "queryId": "1d703806-70f9-4dd3-8e55-236b7fafc899",
-      "queryName": "store",
-      "loadEnabled": false
-    },
-    "product": {
-      "queryId": "f046366b-eae5-43f1-9c30-efcf69edcb75",
-      "queryName": "product",
       "loadEnabled": false
     },
     "date": {
@@ -38,14 +33,19 @@
       "queryName": "date",
       "loadEnabled": false
     },
-    "currencyexchange": {
-      "queryId": "15369f10-79e7-47d9-b538-028a575283c9",
-      "queryName": "currencyexchange",
+    "product": {
+      "queryId": "f046366b-eae5-43f1-9c30-efcf69edcb75",
+      "queryName": "product",
       "loadEnabled": false
     },
     "sales": {
       "queryId": "d7fd1817-c675-40ef-bbd0-e1654101293c",
       "queryName": "sales",
+      "loadEnabled": false
+    },
+    "store": {
+      "queryId": "1d703806-70f9-4dd3-8e55-236b7fafc899",
+      "queryName": "store",
       "loadEnabled": false
     }
   },
