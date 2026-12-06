@@ -1,5 +1,7 @@
 # Microsoft Fabric Contoso Sales Analytics
 
+[![CI - Unit Tests](https://github.com/kamilsoszka/07_Contoso-Clean-Analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/kamilsoszka/07_Contoso-Clean-Analytics/actions/workflows/ci.yml)
+
 End-to-end sales analytics and data-quality solution built with Google Colab, OneDrive, Microsoft Fabric Lakehouse, SQL analytics endpoint, PySpark, a DirectQuery semantic model, DAX, Power BI, Excel, and GitHub integration.
 
 ## Project Overview
