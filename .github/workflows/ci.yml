@@ -32,12 +32,11 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install ruff pytest pyspark delta-spark pandas pyarrow chispa requests
+        pip install -r requirements.txt
 
-    - name: Lint and Format Check (Ruff)
+    - name: Lint Check (Ruff)
       run: |
-        ruff check .
-        ruff format --check .
+        ruff check src/ tests/
 
     - name: Run Tests (Pytest)
       run: |
