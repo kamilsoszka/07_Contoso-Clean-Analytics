@@ -1,5 +1,6 @@
 from pyspark.sql import functions as F
 
+
 def validate_table(df, table_name, key_col, expected_rows=None):
     """
     Core validation logic: checks row count, nulls in primary key, and duplicate keys.
