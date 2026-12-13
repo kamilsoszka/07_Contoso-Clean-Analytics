@@ -1,28 +1,114 @@
 # Microsoft Fabric Contoso Sales Analytics
 
-[![CI - Unit Tests](https://github.com/kamilsoszka/07_Contoso-Clean-Analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/kamilsoszka/07_Contoso-Clean-Analytics/actions/workflows/ci.yml)
+[![CI - Build](https://github.com/kamilsoszka/07_Contoso-Clean-Analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/kamilsoszka/07_Contoso-Clean-Analytics/actions/workflows/ci.yml)
 [![Microsoft Fabric](https://img.shields.io/badge/Microsoft_Fabric-Direct_Lake-0078D4?logo=microsoftazure&logoColor=white)](https://fabric.microsoft.com/)
 [![Apache Spark](https://img.shields.io/badge/Apache_Spark-PySpark_Delta-E25A1C?logo=apachespark&logoColor=white)](https://spark.apache.org/)
 [![Power BI](https://img.shields.io/badge/Power_BI-PBIR_&_TMDL-F2C811?logo=powerbi&logoColor=black)](https://powerbi.microsoft.com/)
 [![Tests](https://img.shields.io/badge/Tests-Pytest_%26_Chispa-0A9EDC?logo=pytest&logoColor=white)](tests/)
+[![Code Style: Ruff](https://img.shields.io/badge/Lint-Ruff-D7FF64?logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-End-to-end sales analytics and data-quality solution engineered with **Google Colab**, **OneDrive**, **Microsoft Fabric** (Dataflow Gen2, Data Pipeline, Lakehouse Delta tables, SQL analytics endpoint, PySpark), a **Direct Lake** semantic model (**TMDL**), governed **DAX** measures, **Power BI (PBIR)**, **Excel PivotTables**, and automated **GitHub Actions CI** unit testing.
+---
+
+## TL;DR
+
+An end-to-end, production-style sales analytics and data-quality solution on **Microsoft Fabric**: Colab-based source profiling, governed OneDrive ingestion (Dataflow Gen2 + Data Pipeline), a Delta **Lakehouse**, a pure **Direct Lake** semantic model defined in **TMDL**, 20 governed **DAX** measures, a **PBIR** Power BI report, and Excel PivotTables reusing the same model.
+
+All 6 curated tables (**2,561,140 rows**) are reconciled across **four independent engines**: Colab, SQL, DAX and PySpark.
+
+**Recent hardening:** `main` is now a protected branch. Every change must arrive via Pull Request and pass a strict GitHub Actions `build` check (Ruff lint + format check, PySpark unit tests). Dependencies are pinned for deterministic builds, and bypassing the rules is disabled.
 
 ---
 
 ## Project Overview
 
-This project demonstrates a production-style analytics workflow for the Contoso retail dataset. Source CSV files are profiled and geographically cleansed in Google Colab, governed in OneDrive, ingested and orchestrated into a Microsoft Fabric Lakehouse, validated independently across four analytical engines (**Colab**, **SQL**, **DAX**, **PySpark**), modeled as a **Direct Lake** star schema in TMDL, and consumed simultaneously by Power BI and Excel.
+Source CSV files are profiled and geographically cleansed in Google Colab, governed in OneDrive, ingested and orchestrated into a Fabric Lakehouse, validated across four analytical engines, modeled as a Direct Lake star schema in TMDL, and consumed simultaneously by Power BI and Excel.
 
 Core engineering focus areas:
+
 * Reproducible source profiling and geographic coordinate correction in Python/pandas.
-* Governed OneDrive-to-Fabric ingestion via Dataflow Gen2 and automated Data Pipeline orchestration.
-* Delta storage in `ContosoCleanLakehouse` (`dbo.*` schema) with SQL analytics endpoint & PySpark verification.
-* Pure **Direct Lake** semantic modeling (`TMDL`) with centralized `_Measures` governance and role-playing date relationships.
-* Cross-engine data-quality reconciliation across 4 independent engines.
-* Automated **PySpark** unit testing (`pytest` + `chispa`) executed in **GitHub Actions CI**.
-* Full Fabric Workspace version control via GitHub integration.
+* Governed OneDrive-to-Fabric ingestion via Dataflow Gen2 and Data Pipeline orchestration.
+* Delta storage in `ContosoCleanLakehouse` (`dbo.*` schema) with SQL analytics endpoint and PySpark verification.
+* Pure Direct Lake semantic modeling (TMDL) with centralized `_Measures` governance and role-playing date relationships.
+* Cross-engine data-quality reconciliation (Colab, SQL, DAX, PySpark).
+* Automated PySpark unit testing (`pytest` + `chispa`) gated by GitHub Actions CI.
+* Full Fabric workspace version control via Git integration.
+
+---
+
+## Key Engineering Decisions
+
+### Why Direct Lake
+
+* **One copy of the data.** The semantic model reads Delta tables in OneLake directly. There is no second, imported copy to drift out of sync with the Lakehouse.
+* **Refresh is a metadata operation.** The pipeline's `PBISemanticModelRefresh` step re-frames the model over the latest Delta version instead of re-importing millions of rows.
+* **Import-class query performance without the import tax.** The 2.3M-row `sales` fact table is served from the VertiPaq engine without a scheduled full reload.
+* **One governed model, many consumers.** Power BI and Excel PivotTables query the same `_Measures` layer, so KPI definitions live in exactly one place.
+* **Trade-off accepted:** the model depends on well-formed Delta tables in the Lakehouse. That is why data quality is enforced upstream (Colab profiling) and verified downstream (cross-engine validation) rather than patched in DAX.
+
+### Why Dependencies Are Pinned
+
+* **Reproducibility.** Local development and CI resolve the same versions (for example PySpark `3.5.1` and Delta-Spark `3.2.0`), so a green build means the same thing everywhere.
+* **PySpark and Delta-Spark are tightly coupled.** An unpinned minor bump can break Delta compatibility with no change in this repository. Pinning turns a surprise failure into a deliberate, reviewable upgrade PR.
+* **Failures are attributable.** If CI goes red, the cause is a change in the diff, not upstream drift.
+
+### Why Branch Protection Is Enforced
+
+* **`main` is the source of truth** for the Fabric workspace Git integration. An unreviewed or failing commit there is a broken workspace.
+* **A PR plus a passing `build` check is required to merge.** Tests and linting are an actual gate, not an optional signal.
+* **No bypass, including for the repository owner.** Rules that admins can skip are not controls. A single-maintainer repository is exactly where discipline erodes first.
+* **Result:** every change on `main` has a PR record, a CI result and a reviewable diff.
+
+---
+
+## CI/CD Pipeline
+
+Workflow: `.github/workflows/ci.yml`, single job named `build`.
+
+### Triggers and Concurrency
+
+* Runs on **`push`** and **`pull_request`** targeting `main`.
+* **Concurrency control** cancels in-progress runs for the same ref when a newer commit arrives, so no compute is wasted on superseded commits and the latest result is always the one that counts.
+
+### Environment
+
+* `ubuntu-latest`, Python **3.10**, Eclipse Temurin Java **17**.
+* Dependencies installed from the pinned `requirements.txt`.
+
+### Quality Gates (all must pass)
+
+1. **Ruff lint:** enforces code-quality rules and PEP 8 conventions on `src/` and `tests/`.
+2. **Ruff format check:** formatting is verified, not auto-fixed in CI.
+3. **Pytest unit tests:** PySpark tests using a shared local `SparkSession` fixture and `chispa` for DataFrame assertions.
+
+The Fabric notebook artifact (`Contoso_Cross_Engine_Validation.Notebook/`) is **explicitly excluded** from Ruff. It is a Fabric-managed artifact with platform-specific cell structure, not a Python package.
+
+### PR Gates
+
+| Rule | Setting |
+|---|---|
+| Direct pushes to `main` | Blocked |
+| Pull Request required | Yes |
+| Required status check | `build` must pass |
+| Bypass of rules | Disabled |
+
+### Test Suite
+
+| File | Purpose |
+|---|---|
+| `tests/conftest.py` | Shared local `SparkSession` fixture |
+| `tests/test_validations.py` | `test_validate_table_success`, `test_validate_table_duplicates`: row-count, null-key and duplicate primary-key detection for `validate_table` in `src/validations.py` |
+
+### Run the Same Checks Locally
+
+```bash
+git clone https://github.com/kamilsoszka/07_Contoso-Clean-Analytics.git
+cd 07_Contoso-Clean-Analytics
+pip install -r requirements.txt
+ruff check src tests
+ruff format --check src tests
+pytest tests/ -v
+```
 
 ---
 
@@ -61,10 +147,11 @@ flowchart TD
         SM --> XLS["Excel PivotTables<br/>Governed Measure Reuse"]
     end
 
-    subgraph CICD["5. Source Control & CI"]
+    subgraph CICD["5. Source Control & CI/CD"]
+        PR["Pull Request -> main<br/>(branch protection)"]
+        CI["GitHub Actions: build<br/>Ruff + pytest/chispa"]
         Git["Fabric Git Integration<br/>Workspace <-> GitHub main"]
-        CI["GitHub Actions CI<br/>pytest + chispa (src/ & tests/)"]
-        CI -.-> Git
+        PR --> CI -->|"required check passes"| Git
     end
 
     classDef storage fill:#0b2545,stroke:#134074,stroke-width:2px,color:#eef4f8;
@@ -75,7 +162,7 @@ flowchart TD
     class CSV,OD,LH storage;
     class Colab,Pipe,DF,SQL,NB compute;
     class SM,PBI,XLS bi;
-    class Git,CI governance;
+    class PR,Git,CI governance;
 ```
 
 ---
@@ -90,33 +177,31 @@ The workspace (`07_Contoso-Clean-Analytics`) contains the following Git-tracked 
 | `Load_Contoso_From_OneDrive` | Dataflow Gen2 | Ingests curated CSV files from OneDrive into Lakehouse Delta tables |
 | `ContosoCleanLakehouse` | Lakehouse | Stores the 6 curated Delta tables under `dbo.*` |
 | `ContosoCleanLakehouse` (SQL Endpoint) | SQL Analytics Endpoint | Relational SQL verification and exploration |
-| `Contoso_Cross_Engine_Validation` | Notebook (PySpark) | Independent Spark-based table, row-count, null, and key uniqueness audit |
+| `Contoso_Cross_Engine_Validation` | Notebook (PySpark) | Independent Spark-based table, row-count, null and key-uniqueness audit |
 | `Contoso Clean Sales Model` | Semantic Model (TMDL) | Direct Lake star schema with `_Measures` and role-playing date relationships |
 | `Contoso Sales Performance` | Power BI Report (PBIR) | Executive visual analytics built over governed model measures |
 
-*(Note: Fabric automatically manages internal `StagingLakehouseForDataflows_*` and `StagingWarehouseForDataflows_*` artifacts for Dataflow Gen2 execution; these staging objects are excluded from Git version control.)*
+*(Fabric automatically manages internal `StagingLakehouseForDataflows_*` and `StagingWarehouseForDataflows_*` artifacts for Dataflow Gen2 execution; these are excluded from Git version control.)*
 
 ---
 
 ## Source Data & Data Preparation (Google Colab)
 
-The source layer contains **8 CSV files** totaling **5,890,897 rows**:
-`currencyexchange.csv`, `customer.csv`, `date.csv`, `orderrows.csv`, `orders.csv`, `product.csv`, `sales.csv`, and `store.csv`.
+The source layer contains **8 CSV files** totaling **5,890,897 rows**: `currencyexchange.csv`, `customer.csv`, `date.csv`, `orderrows.csv`, `orders.csv`, `product.csv`, `sales.csv`, `store.csv`.
 
-Six curated analytical tables are loaded into Fabric (`currencyexchange`, `customer`, `date`, `product`, `sales`, `store`).
+Six curated analytical tables are loaded into Fabric: `currencyexchange`, `customer`, `date`, `product`, `sales`, `store`.
 
-Before ingestion into OneDrive and Fabric, **Google Colab** executed reproducible profiling and remediation:
-* Validated file availability, row/column counts, empty rows/columns, duplicate business keys, null keys, and infinite numerical values.
-* Validated latitude and longitude boundaries and separated legitimate French overseas territories (**Guadeloupe**, **Martinique**, **Mayotte**, **La Réunion**) from actual geographic errors.
+Before ingestion into OneDrive and Fabric, Google Colab executed reproducible profiling and remediation:
+
+* Validated file availability, row/column counts, empty rows/columns, duplicate business keys, null keys and infinite numerical values.
+* Validated latitude/longitude boundaries and separated legitimate French overseas territories (**Guadeloupe**, **Martinique**, **Mayotte**, **La R&eacute;union**) from actual geographic errors.
 * Corrected **12 confirmed customer-coordinate mismatches**.
-* Corrected **6 records** in `Saint-Pierre` and `Le Tampon` misclassified as `StateFull = Guyane` to `StateFull = La Réunion` while preserving `CountryFull = France`, city names, and coordinates.
-* Preserved all **104,990** `customer.csv` rows cleanly in place without creating redundant production copies.
+* Corrected **6 records** in `Saint-Pierre` and `Le Tampon` misclassified as `StateFull = Guyane` to `StateFull` = La R&eacute;union, preserving `CountryFull = France`, city names and coordinates.
+* Preserved all **104,990** `customer.csv` rows in place, with no redundant production copies.
 
 ---
 
 ## Lakehouse & Cross-Engine Data Quality Validation
-
-The curated data is independently reconciled across **four engines** (Colab, SQL, DAX, PySpark):
 
 | Table (`ContosoCleanLakehouse`) | Columns | Verified Rows | Duplicate Keys | Null Keys | Status |
 |---|---:|---:|---:|---:|---|
@@ -127,38 +212,29 @@ The curated data is independently reconciled across **four engines** (Colab, SQL
 | `dbo.sales` | 13 | 2,349,091 | 0 | 0 | PASS |
 | `dbo.store` | 11 | 74 | 0 | 0 | PASS |
 
-* **SQL Analytics Endpoint:** Confirmed expected row counts, primary/composite key uniqueness, and zero null keys across all 6 tables.
-* **DAX Query View:** Verified model-level row counts and key integrity across all 6 tables (`PASS`).
-* **PySpark (`Contoso_Cross_Engine_Validation`):** Independently validated all **6 tables** totaling **2,561,140 rows** (`0` tables requiring review, final status: `PASS`).
+* **SQL Analytics Endpoint:** confirmed expected row counts, primary/composite key uniqueness and zero null keys across all 6 tables.
+* **DAX Query View:** verified model-level row counts and key integrity across all 6 tables (`PASS`).
+* **PySpark (`Contoso_Cross_Engine_Validation`):** independently validated all 6 tables totaling **2,561,140 rows** (0 tables requiring review, final status `PASS`).
 
----
-
-## Automated Unit Testing & GitHub Actions CI
-
-Core PySpark table validation logic is modularized in `src/validations.py` (`validate_table`) and verified automatically via **GitHub Actions** (`.github/workflows/ci.yml`) on every push to `main`:
-
-* **CI Environment:** `ubuntu-latest`, Python **3.10**, Eclipse Temurin Java **17**.
-* **Test Dependencies (`requirements.txt`):** `pyspark`, `delta-spark`, `pytest`, `chispa`, `pandas`, `pyarrow`, `requests`.
-* **Test Suite (`tests/`):**
-  * `tests/conftest.py`: Shared local `SparkSession` fixture.
-  * `tests/test_validations.py`: Unit tests (`test_validate_table_success`, `test_validate_table_duplicates`) verifying row-count checks, null-key checks, and duplicate primary-key detection.
+The same table-validation logic is modularized in `src/validations.py` (`validate_table`) and unit-tested in CI.
 
 ---
 
 ## Direct Lake Semantic Model (`Contoso Clean Sales Model`)
 
-The semantic model is configured in **Direct Lake** mode over `ContosoCleanLakehouse` (`DirectLake - ContosoCleanLakehouse`) and defined in **TMDL**. It implements a star schema centered on `sales`:
+Configured in **Direct Lake** mode over `ContosoCleanLakehouse` and defined in **TMDL**. Star schema centered on `sales`:
 
 ### Relationships
-* **Active (`m:1`):**
-  * `sales[CustomerKey]` ➔ `customer[CustomerKey]`
-  * `sales[ProductKey]` ➔ `product[ProductKey]`
-  * `sales[StoreKey]` ➔ `store[StoreKey]`
-  * `sales[OrderDate]` ➔ `date[Date]`
-* **Inactive (`m:1`):**
-  * `sales[DeliveryDate]` ➔ `date[Date]` (activated via `USERELATIONSHIP` for delivery-date metrics)
 
-All relationships enforce single-direction filtering from dimension to fact. The `currencyexchange` table is present in the model and reserved for future multi-currency conversion logic.
+* **Active (`m:1`):**
+  * `sales[CustomerKey]` -> `customer[CustomerKey]`
+  * `sales[ProductKey]` -> `product[ProductKey]`
+  * `sales[StoreKey]` -> `store[StoreKey]`
+  * `sales[OrderDate]` -> `date[Date]`
+* **Inactive (`m:1`):**
+  * `sales[DeliveryDate]` -> `date[Date]` (activated via `USERELATIONSHIP` for delivery-date metrics)
+
+All relationships use single-direction filtering from dimension to fact. The `currencyexchange` table is present in the model and reserved for future multi-currency conversion logic.
 
 ![Semantic model star schema](docs/images/semantic-model-star-schema.png)
 
@@ -166,14 +242,14 @@ All relationships enforce single-direction filtering from dimension to fact. The
 
 ## Governed DAX Measures (`_Measures`)
 
-All analytical KPIs reside in a dedicated `_Measures` table defined in TMDL (`definition/tables/_Measures.tmdl`), exposing **20 analytical measures** organized into display folders:
+All KPIs live in a dedicated `_Measures` table (`definition/tables/_Measures.tmdl`), exposing **20 measures** in display folders:
 
 * **Base Measures:** `Sales Amount`, `Total Cost`, `Gross Margin`, `Gross Margin %`, `Total Quantity`, `Orders`, `Customers`, `Average Order Value`
 * **Time Intelligence:** `Sales Amount MTD`, `Sales Amount QTD`, `Sales Amount YTD`, `Sales Amount PY`, `Sales YoY Change`, `Sales YoY %`
 * **Cumulative & Ranking:** `Sales Running Total`, `Product Rank`, `Customer Rank`, `Store Rank`
 * **Delivery-Date Analysis:** `Delivered Sales Amount`, `Delivered Orders`
 
-The YoY calculations explicitly guard against periods with no current sales so future calendar dates return `BLANK()` instead of misleading `-100%` values.
+YoY calculations explicitly guard against periods with no current sales, so future calendar dates return `BLANK()` instead of a misleading `-100%`.
 
 ![TMDL measures definition](docs/images/tmdl-measures-definition.png)
 
@@ -182,7 +258,6 @@ The YoY calculations explicitly guard against periods with no current sales so f
 ## DAX Query Validation & Excel Reuse
 
 ### DAX Query View Results
-Direct execution against `Contoso Clean Sales Model` reconciled the following full-dataset totals:
 
 | Metric | Validated Result |
 |---|---:|
@@ -195,12 +270,14 @@ Direct execution against `Contoso Clean Sales Model` reconciled the following fu
 | Customers | 86,908 |
 | Average Order Value | 2,344.28 |
 
-Time-intelligence validation covered **2016–2026**, reconciling cumulative running totals directly to total `Sales Amount`.
+Time-intelligence validation covered **2016-2026**, reconciling cumulative running totals to total `Sales Amount`.
 
 ![DAX query measures validation](docs/images/dax-query-measures-validation.png)
 
 ### Excel PivotTable Consumption
-The semantic model is connected directly to **Excel PivotTables**, confirming enterprise measure reuse outside Power BI. For **2025**, Excel reconciles to:
+
+The model connects directly to Excel PivotTables, confirming measure reuse outside Power BI. For **2025**:
+
 * **Sales Amount:** `299,946,187.10`
 * **Sales Amount PY:** `325,037,485.20`
 * **Sales YoY Change:** `-25,091,298.10`
@@ -212,7 +289,21 @@ The semantic model is connected directly to **Excel PivotTables**, confirming en
 
 ## Power BI Reporting (`Contoso Sales Performance`)
 
-The report is stored in **PBIR (Power BI Enhanced Report Format)** (`definition.pbir`, modular `pages/` and `visual.json` definitions, Fluent2/dark themes) and consumes the shared Direct Lake semantic model, delivering executive KPIs, monthly/YoY trend analysis, cumulative performance, and ranking views.
+Stored in **PBIR** (`definition.pbir`, modular `pages/` and `visual.json` definitions, Fluent2/dark themes) and bound to the shared Direct Lake semantic model. Delivers executive KPIs, monthly and YoY trend analysis, cumulative performance and ranking views.
+
+---
+
+## Known Limitations
+
+* **No automated Fabric deployment.** Git integration syncs the workspace, but there is no CI/CD-driven deployment (Service Principal, Fabric REST API, deployment pipelines) and no ALM promotion across dev/test/prod. Releases to the workspace are still a manual step.
+* **Single environment.** One workspace, one Lakehouse. No environment-specific parameterization or rollback strategy beyond Git history.
+* **Notebook code is not tested or linted.** `Contoso_Cross_Engine_Validation` is excluded from Ruff and pytest. Only the logic extracted into `src/validations.py` is covered; the notebook itself is verified by manual execution.
+* **Narrow test coverage.** The suite covers `validate_table` (row count, null keys, duplicate keys) against a local SparkSession. There are no tests for DAX measures, TMDL structure, the PBIR report, Dataflow Gen2 transformations, or the Colab remediation logic.
+* **CI does not touch Fabric.** Tests run on a local Spark/Delta runtime (Python 3.10, Java 17), not the Fabric Spark runtime, so runtime-specific behavior is not exercised.
+* **Source preparation is manual.** Colab profiling and coordinate fixes are reproducible but not orchestrated or scheduled; they run outside the pipeline.
+* **No data-quality gate in the pipeline.** Cross-engine validation is run on demand and is not a blocking step in `Refresh_Contoso_From_OneDrive`.
+* **Git sync and branch protection interact.** Because `main` is protected, changes authored inside the Fabric workspace must be committed to a feature branch and merged via PR; direct workspace commits to `main` are rejected by design.
+* **`currencyexchange` is unused.** The table is loaded and validated but no multi-currency measures exist yet.
 
 ---
 
@@ -220,48 +311,33 @@ The report is stored in **PBIR (Power BI Enhanced Report Format)** (`definition.
 
 ```text
 07_Contoso-Clean-Analytics/
-├── .github/
-│   └── workflows/
-│       └── ci.yml                              # GitHub Actions CI (Python 3.10, Java 17, pytest)
-├── Contoso Clean Sales Model.SemanticModel/    # Direct Lake semantic model (TMDL)
-│   └── definition/
-│       ├── model.tmdl                          # Model settings & DirectLake reference
-│       ├── relationships.tmdl                  # Star schema active/inactive relationships
-│       └── tables/                             # 6 data tables + _Measures.tmdl
-├── Contoso Sales Performance.Report/           # Power BI report in PBIR format
-├── Contoso_Cross_Engine_Validation.Notebook/   # PySpark Lakehouse validation notebook
-├── ContosoCleanLakehouse.Lakehouse/            # Lakehouse metadata & ALM settings
-├── Load_Contoso_From_OneDrive.Dataflow/        # Dataflow Gen2 Power Query (mashup.pq)
-├── Refresh_Contoso_From_OneDrive.DataPipeline/ # E2E Dataflow + Semantic Model orchestration
-├── docs/
-│   └── images/
-│       ├── dax-query-measures-validation.png
-│       ├── excel-sales-analysis-2025.png
-│       ├── semantic-model-star-schema.png
-│       └── tmdl-measures-definition.png
-├── src/
-│   ├── __init__.py
-│   └── validations.py                          # Modular PySpark table validation logic
-├── tests/
-│   ├── __init__.py
-│   ├── conftest.py                             # Local SparkSession test fixture
-│   └── test_validations.py                     # Pytest unit tests for validate_table
-├── CONTRIBUTING.md                             # Contribution guidelines
-├── LICENSE                                     # MIT License
-├── README.md                                   # Project documentation
-├── requirements.txt                            # Python, PySpark, Delta & test dependencies
-└── SECURITY.md                                 # Security policy
-```
-
----
-
-## How to Run Unit Tests Locally
-
-```bash
-git clone https://github.com/kamilsoszka/07_Contoso-Clean-Analytics.git
-cd 07_Contoso-Clean-Analytics
-pip install -r requirements.txt
-pytest tests/ -v
+|-- .github/
+|   `-- workflows/
+|       `-- ci.yml                              # GitHub Actions: Ruff + pytest (build)
+|-- Contoso Clean Sales Model.SemanticModel/    # Direct Lake semantic model (TMDL)
+|   `-- definition/
+|       |-- model.tmdl                          # Model settings & DirectLake reference
+|       |-- relationships.tmdl                  # Star schema active/inactive relationships
+|       `-- tables/                             # 6 data tables + _Measures.tmdl
+|-- Contoso Sales Performance.Report/           # Power BI report in PBIR format
+|-- Contoso_Cross_Engine_Validation.Notebook/   # PySpark Lakehouse validation notebook (Ruff-excluded)
+|-- ContosoCleanLakehouse.Lakehouse/            # Lakehouse metadata & ALM settings
+|-- Load_Contoso_From_OneDrive.Dataflow/        # Dataflow Gen2 Power Query (mashup.pq)
+|-- Refresh_Contoso_From_OneDrive.DataPipeline/ # E2E Dataflow + Semantic Model orchestration
+|-- docs/
+|   `-- images/
+|-- src/
+|   |-- __init__.py
+|   `-- validations.py                          # Modular PySpark table validation logic
+|-- tests/
+|   |-- __init__.py
+|   |-- conftest.py                             # Local SparkSession fixture
+|   `-- test_validations.py                     # Pytest unit tests for validate_table
+|-- CONTRIBUTING.md
+|-- LICENSE
+|-- README.md
+|-- requirements.txt                            # Pinned Python, PySpark, Delta & test dependencies
+`-- SECURITY.md
 ```
 
 ---
@@ -270,7 +346,7 @@ pytest tests/ -v
 
 * **Data Engineering & Storage:** Microsoft Fabric Lakehouse (Delta Lake), Dataflow Gen2, Data Pipeline, SQL Analytics Endpoint, PySpark, OneDrive, Google Colab (Python / pandas)
 * **Modeling & BI:** Direct Lake Semantic Model, TMDL, DAX, Power BI (PBIR), Excel PivotTables
-* **Testing & DevOps:** GitHub Actions CI, `pytest`, `chispa`, Fabric Git Integration
+* **Testing & DevOps:** GitHub Actions, GitHub branch protection, `ruff`, `pytest`, `chispa`, Fabric Git Integration
 
 ---
 
