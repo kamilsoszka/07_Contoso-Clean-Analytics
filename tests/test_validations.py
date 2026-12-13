@@ -1,5 +1,6 @@
 from src.validations import validate_table
 
+
 def test_validate_table_success(spark):
     data = [(1, "A"), (2, "B")]
     df = spark.createDataFrame(data, ["id", "name"])
