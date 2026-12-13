@@ -1,0 +1,6 @@
+exclude = [
+    "Contoso_Cross_Engine_Validation.Notebook",
+    ".git",
+    ".github"
+]
+line-length = 88
