@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "Contoso Executive Analytics",
+    "description": "Modern 4-page PBIR analytics report generated via Fabric REST API"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "a004aebd-4cad-a649-48c8-ccf6de43dada"
+  }
+}

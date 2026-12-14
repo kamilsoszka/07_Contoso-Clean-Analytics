@@ -1,8 +1,0 @@
-{
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
-  "name": "d0ba1779cbe7dcd6294a",
-  "displayName": "Contoso Sales Performance Overview",
-  "displayOption": "FitToPage",
-  "height": 720,
-  "width": 1280
-}

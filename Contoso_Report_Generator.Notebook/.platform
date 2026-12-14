@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "Contoso_Report_Generator"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "66443d90-20e3-be15-415b-fd88f2a55d16"
+  }
+}
