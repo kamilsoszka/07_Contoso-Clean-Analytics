@@ -12,24 +12,25 @@
 
 ## TL;DR
 
-An end-to-end, production-style sales analytics and data-quality solution on **Microsoft Fabric**: Colab-based source profiling, governed OneDrive ingestion (Dataflow Gen2 + Data Pipeline), a Delta **Lakehouse**, a pure **Direct Lake** semantic model defined in **TMDL**, 20 governed **DAX** measures, a **PBIR** Power BI report, and Excel PivotTables reusing the same model.
+An end-to-end, production-style sales analytics and data-quality solution on **Microsoft Fabric**: Colab-based source profiling, governed OneDrive ingestion (Dataflow Gen2 + Data Pipeline), a Delta **Lakehouse**, a pure **Direct Lake** semantic model defined in **TMDL**, 20 governed **DAX** measures, a 5-page **PBIR** Power BI report (`Contoso Executive Analytics`) generated programmatically as code via the **Fabric REST API**, and Excel PivotTables reusing the same semantic model.
 
 All 6 curated tables (**2,561,140 rows**) are reconciled across **four independent engines**: Colab, SQL, DAX and PySpark.
 
-**Recent hardening:** `main` is now a protected branch. Every change must arrive via Pull Request and pass a strict GitHub Actions `build` check (Ruff lint + format check, PySpark unit tests). Dependencies are pinned for deterministic builds, and bypassing the rules is disabled.
+**Engineering governance:** `main` is protected by GitHub branch rules requiring Pull Requests and a passing `build` check (Ruff lint + format check, PySpark unit tests), with pinned dependencies for deterministic CI runs.
 
 ---
 
 ## Project Overview
 
-Source CSV files are profiled and geographically cleansed in Google Colab, governed in OneDrive, ingested and orchestrated into a Fabric Lakehouse, validated across four analytical engines, modeled as a Direct Lake star schema in TMDL, and consumed simultaneously by Power BI and Excel.
+Source CSV files are profiled and geographically cleansed in Google Colab, governed in OneDrive, ingested and orchestrated into a Fabric Lakehouse, validated across four analytical engines, modeled as a Direct Lake star schema in TMDL, and consumed simultaneously by Power BI (PBIR) and Excel.
 
 Core engineering focus areas:
 
 * Reproducible source profiling and geographic coordinate correction in Python/pandas.
 * Governed OneDrive-to-Fabric ingestion via Dataflow Gen2 and Data Pipeline orchestration.
 * Delta storage in `ContosoCleanLakehouse` (`dbo.*` schema) with SQL analytics endpoint and PySpark verification.
-* Pure Direct Lake semantic modeling (TMDL) with centralized `_Measures` governance and role-playing date relationships.
+* Pure Direct Lake semantic modeling (TMDL) with centralized `_Measures` governance and role-playing date relationships (`OrderDate` vs `DeliveryDate`).
+* **Report-as-Code (PBIR):** programmatic generation and idempotent deployment of a 5-page Power BI report and custom dark theme via the Fabric REST API (`Contoso_Report_Generator`).
 * Cross-engine data-quality reconciliation (Colab, SQL, DAX, PySpark).
 * Automated PySpark unit testing (`pytest` + `chispa`) gated by GitHub Actions CI.
 * Full Fabric workspace version control via Git integration.
@@ -46,6 +47,12 @@ Core engineering focus areas:
 * **One governed model, many consumers.** Power BI and Excel PivotTables query the same `_Measures` layer, so KPI definitions live in exactly one place.
 * **Trade-off accepted:** the model depends on well-formed Delta tables in the Lakehouse. That is why data quality is enforced upstream (Colab profiling) and verified downstream (cross-engine validation) rather than patched in DAX.
 
+### Why Report-as-Code (PBIR + Fabric REST API)
+
+* **Modular, diffable Git artifacts.** Storing the report in **PBIR** decomposes pages, visuals, slicers, filters and the custom theme into readable JSON files instead of an opaque binary `.pbix`.
+* **Deterministic, idempotent updates.** `Contoso_Report_Generator` hashes page and visual keys into deterministic 20-character SHA-1 identifiers and publishes via `POST /v1/workspaces/{ws_id}/reports` or `updateDefinition`, keeping Git diffs clean across re-runs.
+* **Enforced visual consistency.** Canvas grid (`1280x720`), synchronized slicers, typography, and the custom `ContosoExecutiveDark_v5.json` theme are defined once in Python rather than adjusted manually per visual.
+
 ### Why Dependencies Are Pinned
 
 * **Reproducibility.** Local development and CI resolve the same versions (for example PySpark `3.5.1` and Delta-Spark `3.2.0`), so a green build means the same thing everywhere.
@@ -54,10 +61,9 @@ Core engineering focus areas:
 
 ### Why Branch Protection Is Enforced
 
-* **`main` is the source of truth** for the Fabric workspace Git integration. An unreviewed or failing commit there is a broken workspace.
-* **A PR plus a passing `build` check is required to merge.** Tests and linting are an actual gate, not an optional signal.
-* **No bypass, including for the repository owner.** Rules that admins can skip are not controls. A single-maintainer repository is exactly where discipline erodes first.
-* **Result:** every change on `main` has a PR record, a CI result and a reviewable diff.
+* **`main` is the source of truth** for the Fabric workspace Git integration. An unreviewed or failing commit there risks breaking the synced workspace.
+* **A PR plus a passing `build` check is required to merge.** Tests and linting act as a real quality gate rather than an optional signal.
+* **Operational discipline:** changes authored in the Fabric workspace should be committed to a feature branch and merged via PR once `build` passes (direct pushes to `main` are blocked whenever branch protection is active).
 
 ---
 
@@ -81,16 +87,15 @@ Workflow: `.github/workflows/ci.yml`, single job named `build`.
 2. **Ruff format check:** formatting is verified, not auto-fixed in CI.
 3. **Pytest unit tests:** PySpark tests using a shared local `SparkSession` fixture and `chispa` for DataFrame assertions.
 
-The Fabric notebook artifact (`Contoso_Cross_Engine_Validation.Notebook/`) is **explicitly excluded** from Ruff. It is a Fabric-managed artifact with platform-specific cell structure, not a Python package.
+Fabric notebook artifacts (`Contoso_Cross_Engine_Validation.Notebook/`, `Contoso_Report_Generator.Notebook/`) reside outside `src/` and `tests/` as Fabric-managed items and are not linted or tested as Python packages.
 
 ### PR Gates
 
 | Rule | Setting |
 |---|---|
-| Direct pushes to `main` | Blocked |
-| Pull Request required | Yes |
+| Direct pushes to `main` | Blocked (Pull Request required) |
 | Required status check | `build` must pass |
-| Bypass of rules | Disabled |
+| Status check scope | Ruff lint + format check + `pytest` on `src/` and `tests/` |
 
 ### Test Suite
 
@@ -139,12 +144,16 @@ flowchart TD
         LH --> NB
     end
 
-    subgraph SemanticConsumption["4. Direct Lake Model & BI Consumption"]
+    subgraph SemanticConsumption["4. Direct Lake Model, Report-as-Code & BI"]
         SM["Contoso Clean Sales Model<br/>Direct Lake (TMDL)<br/>20 Analytical DAX Measures"]
+        RGEN["Contoso_Report_Generator<br/>Python + Fabric REST API"]
+        PBI["Contoso Executive Analytics<br/>5-Page Power BI Report (PBIR)"]
+        XLS["Excel PivotTables<br/>Governed Measure Reuse"]
         Pipe -->|"2. PBISemanticModelRefresh"| SM
         LH -->|"DirectLake on OneLake"| SM
-        SM --> PBI["Contoso Sales Performance<br/>Power BI Report (PBIR)"]
-        SM --> XLS["Excel PivotTables<br/>Governed Measure Reuse"]
+        RGEN -->|"POST /reports & updateDefinition"| PBI
+        SM --> PBI
+        SM --> XLS
     end
 
     subgraph CICD["5. Source Control & CI/CD"]
@@ -160,7 +169,7 @@ flowchart TD
     classDef governance fill:#2d3142,stroke:#ef8354,stroke-width:2px,color:#ffffff;
 
     class CSV,OD,LH storage;
-    class Colab,Pipe,DF,SQL,NB compute;
+    class Colab,Pipe,DF,SQL,NB,RGEN compute;
     class SM,PBI,XLS bi;
     class PR,Git,CI governance;
 ```
@@ -178,8 +187,9 @@ The workspace (`07_Contoso-Clean-Analytics`) contains the following Git-tracked 
 | `ContosoCleanLakehouse` | Lakehouse | Stores the 6 curated Delta tables under `dbo.*` |
 | `ContosoCleanLakehouse` (SQL Endpoint) | SQL Analytics Endpoint | Relational SQL verification and exploration |
 | `Contoso_Cross_Engine_Validation` | Notebook (PySpark) | Independent Spark-based table, row-count, null and key-uniqueness audit |
+| `Contoso_Report_Generator` | Notebook (Python / REST API) | Programmatically generates and updates the 5-page PBIR report and custom dark theme |
 | `Contoso Clean Sales Model` | Semantic Model (TMDL) | Direct Lake star schema with `_Measures` and role-playing date relationships |
-| `Contoso Sales Performance` | Power BI Report (PBIR) | Executive visual analytics built over governed model measures |
+| `Contoso Executive Analytics` | Power BI Report (PBIR) | 5-page executive analytics report built over governed model measures |
 
 *(Fabric automatically manages internal `StagingLakehouseForDataflows_*` and `StagingWarehouseForDataflows_*` artifacts for Dataflow Gen2 execution; these are excluded from Git version control.)*
 
@@ -194,9 +204,9 @@ Six curated analytical tables are loaded into Fabric: `currencyexchange`, `custo
 Before ingestion into OneDrive and Fabric, Google Colab executed reproducible profiling and remediation:
 
 * Validated file availability, row/column counts, empty rows/columns, duplicate business keys, null keys and infinite numerical values.
-* Validated latitude/longitude boundaries and separated legitimate French overseas territories (**Guadeloupe**, **Martinique**, **Mayotte**, **La R&eacute;union**) from actual geographic errors.
+* Validated latitude/longitude boundaries and separated legitimate French overseas territories (**Guadeloupe**, **Martinique**, **Mayotte**, **La Réunion**) from actual geographic errors.
 * Corrected **12 confirmed customer-coordinate mismatches**.
-* Corrected **6 records** in `Saint-Pierre` and `Le Tampon` misclassified as `StateFull = Guyane` to `StateFull` = La R&eacute;union, preserving `CountryFull = France`, city names and coordinates.
+* Corrected **6 records** in `Saint-Pierre` and `Le Tampon` misclassified as `StateFull = Guyane` to `StateFull` = La Réunion, preserving `CountryFull = France`, city names and coordinates.
 * Preserved all **104,990** `customer.csv` rows in place, with no redundant production copies.
 
 ---
@@ -287,23 +297,43 @@ The model connects directly to Excel PivotTables, confirming measure reuse outsi
 
 ---
 
-## Power BI Reporting (`Contoso Sales Performance`)
+## Power BI Reporting (`Contoso Executive Analytics`)
 
-Stored in **PBIR** (`definition.pbir`, modular `pages/` and `visual.json` definitions, Fluent2/dark themes) and bound to the shared Direct Lake semantic model. Delivers executive KPIs, monthly and YoY trend analysis, cumulative performance and ranking views.
+Stored in **PBIR** (`definition.pbir`, modular `pages/` and `visual.json` definitions, custom `ContosoExecutiveDark_v5.json` registered theme layered over `Fluent2-CY26SU11`), bound to `Contoso Clean Sales Model` and built as code via `Contoso_Report_Generator`.
+
+### Navigation, Filtering & Theme
+
+* **Canvas & Navigation:** `1280x720` (`FitToPage`) layout with a top `pageNavigator` bar across all 5 pages.
+* **Synchronized Slicers:** `date[Year]` (defaulted to `2025` via PBIR filter AST), `customer[Continent]`, `product[CategoryName]`, and `store[Status]` synchronized across pages via `syncGroup`.
+* **Custom Theme (`ContosoExecutiveDark_v5.json`):** dark slate surface palette (`#0B1120` canvas, `#131C31` cards, `#38BDF8` / `#818CF8` / `#34D399` data colors) with high-contrast structural element overrides for dropdowns, tables, and matrices.
+
+### Report Pages (2025 Default Scope)
+
+| Page | Key KPIs (2025) | Analytical Visuals |
+|---|---|---|
+| `01 \| Overview` | `Sales Amount` (`299.95M`), `Gross Margin` (`168.08M`), `Gross Margin %` (`56.04%`), `Sales YoY %` (`-7.72%`), `Orders` (`162K`) | Monthly Revenue vs Prior Year combo chart (`Y` / `Y2`), Revenue by Product Category, Revenue by Customer Country, Revenue Share by Continent (`pieChart`) |
+| `02 \| Time & YoY` | `Sales Amount YTD` (`299.95M`), `Sales Amount QTD` (`84.73M`), `Sales YoY Change` (`-25.09M`), `Sales YoY %` (`-7.72%`) | Monthly YoY Growth %, Cumulative Revenue (`Sales Running Total`), expandable `YearQuarter` -> `YearMonth` performance matrix, Quarterly Revenue vs Prior Year |
+| `03 \| Products & Margin` | `Gross Margin` (`168.08M`), `Gross Margin %` (`56.04%`), `Total Cost` (`131.86M`), `Total Quantity` (`1M`) | Revenue by Brand, Gross Margin % by Subcategory, Product Profitability & `Product Rank` table |
+| `04 \| Customers & Stores` | `Customers` (`60K`), `Orders` (`162K`), `Average Order Value` (`1.85K`), `Sales Amount` (`299.95M`) | Revenue by Gender (`pieChart`), Revenue by Occupation, Store Revenue by Country, Store Network Performance table |
+| `05 \| Delivery & Logistics` | `Delivered Sales Amount` (`299.77M`), `Delivered Orders` (`162K`), `Sales Amount` (`299.95M`), `Orders` (`162K`) | Delivered vs Ordered Monthly Revenue combo chart (`USERELATIONSHIP` on `DeliveryDate`), Delivered Orders by Country, Delivered Revenue by Category, Delivery Performance by Store Country |
+
+### Regenerating or Updating the Report
+
+Open `Contoso_Report_Generator` inside the Fabric workspace (where `sempy.fabric.FabricRestClient` authenticates using the workspace session) and run the single Python cell. It reads the PBIR schemas and semantic model connection, builds the full JSON payload in memory, and calls `updateDefinition` (or `POST /reports` if missing) idempotently.
 
 ---
 
 ## Known Limitations
 
-* **No automated Fabric deployment.** Git integration syncs the workspace, but there is no CI/CD-driven deployment (Service Principal, Fabric REST API, deployment pipelines) and no ALM promotion across dev/test/prod. Releases to the workspace are still a manual step.
-* **Single environment.** One workspace, one Lakehouse. No environment-specific parameterization or rollback strategy beyond Git history.
-* **Notebook code is not tested or linted.** `Contoso_Cross_Engine_Validation` is excluded from Ruff and pytest. Only the logic extracted into `src/validations.py` is covered; the notebook itself is verified by manual execution.
-* **Narrow test coverage.** The suite covers `validate_table` (row count, null keys, duplicate keys) against a local SparkSession. There are no tests for DAX measures, TMDL structure, the PBIR report, Dataflow Gen2 transformations, or the Colab remediation logic.
-* **CI does not touch Fabric.** Tests run on a local Spark/Delta runtime (Python 3.10, Java 17), not the Fabric Spark runtime, so runtime-specific behavior is not exercised.
-* **Source preparation is manual.** Colab profiling and coordinate fixes are reproducible but not orchestrated or scheduled; they run outside the pipeline.
-* **No data-quality gate in the pipeline.** Cross-engine validation is run on demand and is not a blocking step in `Refresh_Contoso_From_OneDrive`.
-* **Git sync and branch protection interact.** Because `main` is protected, changes authored inside the Fabric workspace must be committed to a feature branch and merged via PR; direct workspace commits to `main` are rejected by design.
-* **`currencyexchange` is unused.** The table is loaded and validated but no multi-currency measures exist yet.
+* **No automated multi-environment deployment.** While the PBIR report is deployed programmatically to the workspace via the Fabric REST API (`Contoso_Report_Generator`), there is no GitHub Actions-driven deployment (Service Principal, deployment pipelines) or promotion across dev/test/prod environments.
+* **Single environment.** One workspace, one Lakehouse. No environment-specific parameterization or automated rollback beyond Git history.
+* **Notebook code is not tested or linted in CI.** `Contoso_Cross_Engine_Validation` and `Contoso_Report_Generator` reside outside `src/` and `tests/` and are excluded from Ruff and `pytest`; only the validation logic extracted into `src/validations.py` is unit-tested.
+* **Narrow automated test coverage.** The CI suite covers `validate_table` (row count, null keys, duplicate keys) against a local `SparkSession`. There are no automated tests for DAX measures, TMDL definitions, PBIR JSON schemas, Dataflow Gen2 transformations, or the Colab remediation logic.
+* **CI does not touch Fabric.** Tests run on a local Spark/Delta runtime (Python 3.10, Java 17), not the Fabric Spark runtime, so Fabric-specific runtime behavior is verified manually.
+* **Source preparation is manual.** Colab profiling and coordinate fixes are reproducible but run outside the pipeline and are not scheduled.
+* **No blocking data-quality gate in the pipeline.** Cross-engine validation runs on demand and is not a gating step inside `Refresh_Contoso_From_OneDrive`.
+* **Workspace Git sync vs. branch protection.** When branch protection on `main` is active, direct workspace commits to `main` are rejected by design; changes authored inside Fabric must be committed to a feature branch and merged via PR (or pushed during an intentional maintenance window).
+* **Model nuances left for future iterations.** `currencyexchange` is loaded and validated but no multi-currency measures exist yet. Additionally, `Store Rank` (`RANKX(ALLSELECTED('store'[StoreKey]), ...)`) is omitted from the multi-attribute store performance table because row-level filters on `Description`, `CountryName`, and `Status` constrain its rank scope unless widened to `ALLSELECTED('store')` in TMDL.
 
 ---
 
@@ -319,13 +349,14 @@ Stored in **PBIR** (`definition.pbir`, modular `pages/` and `visual.json` defini
 |       |-- model.tmdl                          # Model settings & DirectLake reference
 |       |-- relationships.tmdl                  # Star schema active/inactive relationships
 |       `-- tables/                             # 6 data tables + _Measures.tmdl
-|-- Contoso Sales Performance.Report/           # Power BI report in PBIR format
-|-- Contoso_Cross_Engine_Validation.Notebook/   # PySpark Lakehouse validation notebook (Ruff-excluded)
+|-- Contoso Executive Analytics.Report/         # 5-page Power BI report in PBIR format
+|-- Contoso_Cross_Engine_Validation.Notebook/   # PySpark Lakehouse validation notebook
+|-- Contoso_Report_Generator.Notebook/          # Python PBIR report generator (Fabric REST API)
 |-- ContosoCleanLakehouse.Lakehouse/            # Lakehouse metadata & ALM settings
 |-- Load_Contoso_From_OneDrive.Dataflow/        # Dataflow Gen2 Power Query (mashup.pq)
 |-- Refresh_Contoso_From_OneDrive.DataPipeline/ # E2E Dataflow + Semantic Model orchestration
 |-- docs/
-|   `-- images/
+|   `-- images/                                 # Architecture, TMDL, DAX & Excel screenshots
 |-- src/
 |   |-- __init__.py
 |   `-- validations.py                          # Modular PySpark table validation logic
@@ -333,11 +364,11 @@ Stored in **PBIR** (`definition.pbir`, modular `pages/` and `visual.json` defini
 |   |-- __init__.py
 |   |-- conftest.py                             # Local SparkSession fixture
 |   `-- test_validations.py                     # Pytest unit tests for validate_table
-|-- CONTRIBUTING.md
-|-- LICENSE
+|-- CONTRIBUTING.md                             # Contribution and PR workflow guidelines
+|-- LICENSE                                     # MIT License
 |-- README.md
 |-- requirements.txt                            # Pinned Python, PySpark, Delta & test dependencies
-`-- SECURITY.md
+`-- SECURITY.md                                 # Security disclosure policy
 ```
 
 ---
@@ -345,8 +376,15 @@ Stored in **PBIR** (`definition.pbir`, modular `pages/` and `visual.json` defini
 ## Technologies
 
 * **Data Engineering & Storage:** Microsoft Fabric Lakehouse (Delta Lake), Dataflow Gen2, Data Pipeline, SQL Analytics Endpoint, PySpark, OneDrive, Google Colab (Python / pandas)
-* **Modeling & BI:** Direct Lake Semantic Model, TMDL, DAX, Power BI (PBIR), Excel PivotTables
+* **Modeling, BI & Automation:** Direct Lake Semantic Model, TMDL, DAX, Power BI (PBIR), Fabric REST API (`sempy.fabric`), Excel PivotTables
 * **Testing & DevOps:** GitHub Actions, GitHub branch protection, `ruff`, `pytest`, `chispa`, Fabric Git Integration
+
+---
+
+## Governance & Contributing
+
+* **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, linting, and Pull Request requirements.
+* **Security:** See [SECURITY.md](SECURITY.md) for security reporting guidelines.
 
 ---
 
