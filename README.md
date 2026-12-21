@@ -18,6 +18,9 @@ All 6 curated tables (**2,561,140 rows**) are reconciled across **four independe
 
 **Engineering governance:** `main` is protected by GitHub branch rules requiring Pull Requests and a passing `build` check (Ruff lint + format check, PySpark unit tests), with pinned dependencies for deterministic CI runs.
 
+![Contoso Executive Analytics — 01 Overview](docs/images/report-01-overview.png)
+*`Contoso Executive Analytics` (`01 | Overview`, 2025 default filter scope) — PBIR report generated via the Fabric REST API over the Direct Lake model. Pages `02`–`05` are shown in [Power BI Reporting](#power-bi-reporting-contoso-executive-analytics).*
+
 ---
 
 ## Project Overview
@@ -317,6 +320,26 @@ Stored in **PBIR** (`definition.pbir`, modular `pages/` and `visual.json` defini
 | `04 \| Customers & Stores` | `Customers` (`60K`), `Orders` (`162K`), `Average Order Value` (`1.85K`), `Sales Amount` (`299.95M`) | Revenue by Gender (`pieChart`), Revenue by Occupation, Store Revenue by Country, Store Network Performance table |
 | `05 \| Delivery & Logistics` | `Delivered Sales Amount` (`299.77M`), `Delivered Orders` (`162K`), `Sales Amount` (`299.95M`), `Orders` (`162K`) | Delivered vs Ordered Monthly Revenue combo chart (`USERELATIONSHIP` on `DeliveryDate`), Delivered Orders by Country, Delivered Revenue by Category, Delivery Performance by Store Country |
 
+### Report Gallery
+
+*(Page `01 | Overview` is previewed under [TL;DR](#tldr).)*
+
+**`02 | Time & YoY`** — `Sales Amount YTD`/`QTD`, YoY variance tracking, `Sales Running Total`, and an expandable `YearQuarter` -> `YearMonth` matrix.
+
+![Report page 02 — Time Intelligence and YoY Momentum](docs/images/report-02-time-yoy.png)
+
+**`03 | Products & Margin`** — Brand revenue contribution, subcategory margin efficiency, and dynamic `Product Rank` profitability table.
+
+![Report page 03 — Product Portfolio and Profitability](docs/images/report-03-products-margin.png)
+
+**`04 | Customers & Stores`** — Customer demographics (`Gender`, `Occupation`), `Average Order Value`, and multi-country `Store Network Performance`.
+
+![Report page 04 — Customers and Store Network](docs/images/report-04-customers-stores.png)
+
+**`05 | Delivery & Logistics`** — Role-playing `DeliveryDate` metrics (`USERELATIONSHIP`) contrasting ordered vs. delivered monthly revenue and regional fulfillment.
+
+![Report page 05 — Delivery and Fulfillment Performance](docs/images/report-05-delivery-logistics.png)
+
 ### Regenerating or Updating the Report
 
 Open `Contoso_Report_Generator` inside the Fabric workspace (where `sempy.fabric.FabricRestClient` authenticates using the workspace session) and run the single Python cell. It reads the PBIR schemas and semantic model connection, builds the full JSON payload in memory, and calls `updateDefinition` (or `POST /reports` if missing) idempotently.
@@ -356,7 +379,7 @@ Open `Contoso_Report_Generator` inside the Fabric workspace (where `sempy.fabric
 |-- Load_Contoso_From_OneDrive.Dataflow/        # Dataflow Gen2 Power Query (mashup.pq)
 |-- Refresh_Contoso_From_OneDrive.DataPipeline/ # E2E Dataflow + Semantic Model orchestration
 |-- docs/
-|   `-- images/                                 # Architecture, TMDL, DAX & Excel screenshots
+|   `-- images/                                 # Report (PBIR), TMDL, DAX & Excel screenshots
 |-- src/
 |   |-- __init__.py
 |   `-- validations.py                          # Modular PySpark table validation logic
